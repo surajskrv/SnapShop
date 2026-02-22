@@ -1,0 +1,91 @@
+version: "3.9"
+
+services:
+  # ── MongoDB ──────────────────────────────────────
+  mongodb:
+    image: mongo:7.0
+    container_name: snapshop-mongodb
+    ports:
+      - "27018:27017"  # Host 27018 -> Container 27017 (avoids local MongoDB conflict)
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - snapshop-net
+
+  # ── User Service ─────────────────────────────────
+  user-service:
+    build:
+      context: ./backend
+      dockerfile: user_service/Dockerfile
+    container_name: snapshop-user-service
+    ports:
+      - "8001:8001"
+    environment:
+      - MONGO_URL=mongodb://mongodb:27017
+      - DB_NAME=snapshop_users
+      - JWT_SECRET_KEY=snapshop-secret-key-change-in-production
+    depends_on:
+      - mongodb
+    networks:
+      - snapshop-net
+
+  # ── Product Catalog Service ──────────────────────
+  product-service:
+    build:
+      context: ./backend
+      dockerfile: product_service/Dockerfile
+    container_name: snapshop-product-service
+    ports:
+      - "8002:8002"
+    environment:
+      - MONGO_URL=mongodb://mongodb:27017
+      - DB_NAME=snapshop_products
+    depends_on:
+      - mongodb
+    networks:
+      - snapshop-net
+
+  # ── Cart & Order Service ─────────────────────────
+  cart-order-service:
+    build:
+      context: ./backend
+      dockerfile: cart_order_service/Dockerfile
+    container_name: snapshop-cart-order-service
+    ports:
+      - "8003:8003"
+    environment:
+      - MONGO_URL=mongodb://mongodb:27017
+      - DB_NAME=snapshop_cart_orders
+      - PRODUCT_SERVICE_URL=http://product-service:8002
+      - DELIVERY_SERVICE_URL=http://delivery-service:8004
+      - JWT_SECRET_KEY=snapshop-secret-key-change-in-production
+    depends_on:
+      - mongodb
+      - product-service
+      - delivery-service
+    networks:
+      - snapshop-net
+
+  # ── Delivery & Order Status Service ──────────────
+  delivery-service:
+    build:
+      context: ./backend
+      dockerfile: delivery_service/Dockerfile
+    container_name: snapshop-delivery-service
+    ports:
+      - "8004:8004"
+    environment:
+      - MONGO_URL=mongodb://mongodb:27017
+      - DB_NAME=snapshop_delivery
+      - JWT_SECRET_KEY=snapshop-secret-key-change-in-production
+    depends_on:
+      - mongodb
+    networks:
+      - snapshop-net
+
+volumes:
+  mongo_data:
+
+networks:
+  snapshop-net:
+    driver: bridge
